@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lantern &amp; Scared Ghosts</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      cursor: none;
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 18px;
+      border-radius: 18px;
+      background: rgba(14, 14, 20, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      user-select: none;
+      z-index: 10;
+      backdrop-filter: blur(6px);
+    }
+
+    .side {
+      display: flex;
+      flex-direction: column;
+      min-width: 92px;
+    }
+
+    .side.player {
+      align-items: flex-start;
+    }
+
+    .side.ghosts {
+      align-items: flex-end;
+    }
+
+    .side-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.78;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .side.player .side-label {
+      color: #ffd166;
+    }
+
+    .side.ghosts .side-label {
+      color: #66f0ff;
+    }
+
+    .score-value {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+
+    .side.leading.player .score-value {
+      color: #ffd166;
+      text-shadow: 0 0 12px rgba(255, 209, 102, 0.45);
+    }
+
+    .side.leading.ghosts .score-value {
+      color: #66f0ff;
+      text-shadow: 0 0 12px rgba(102, 240, 255, 0.45);
+    }
+
+    .center-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 170px;
+    }
+
+    .lead-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lead-badge {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      color: #d8dce6;
+      background: rgba(255, 255, 255, 0.08);
+      transition: all 0.18s ease;
+    }
+
+    .lead-badge.player {
+      color: #1c1204;
+      background: #ffd166;
+      border-color: #ffe8a3;
+      box-shadow: 0 0 14px rgba(255, 209, 102, 0.4);
+    }
+
+    .lead-badge.ghosts {
+      color: #031921;
+      background: #66f0ff;
+      border-color: #b5f8ff;
+      box-shadow: 0 0 14px rgba(102, 240, 255, 0.4);
+    }
+
+    .rate-pill {
+      font-size: 11px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #a4acb9;
+      min-width: 58px;
+      text-align: center;
+    }
+
+    .rate-pill.player {
+      color: #ffd166;
+    }
+
+    .rate-pill.ghosts {
+      color: #66f0ff;
+    }
+
+    .meter-track {
+      position: relative;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .meter-mid {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.45);
+      z-index: 2;
+    }
+
+    .meter-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      transition: left 0.12s linear, width 0.12s linear, background-color 0.18s ease;
+    }
+
+    .quad-mini {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      width: 42px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      background: rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .quad-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 2px;
+      padding: 2px;
+      border: 0.5px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .quad-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div class="hud" aria-label="Game Scoreboard">
+    <div class="side player" id="playerSide">
+      <div class="side-label">Lantern</div>
+      <div class="score-value" id="playerScore">0</div>
+    </div>
+
+    <div class="quad-mini" id="quadMini" aria-hidden="true">
+      <div class="quad-cell" id="q0"></div>
+      <div class="quad-cell" id="q1"></div>
+      <div class="quad-cell" id="q2"></div>
+      <div class="quad-cell" id="q3"></div>
+    </div>
+
+    <div class="center-panel">
+      <div class="lead-row">
+        <div class="lead-badge" id="leadBadge">TIED</div>
+        <div class="rate-pill" id="ratePill">EVEN</div>
+      </div>
+      <div class="meter-track">
+        <div class="meter-fill" id="meterFill"></div>
+        <div class="meter-mid"></div>
+      </div>
+    </div>
+
+    <div class="side ghosts" id="ghostsSide">
+      <div class="side-label">Ghosts</div>
+      <div class="score-value" id="ghostsScore">0</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      const ui = {
+        playerSide: document.getElementById("playerSide"),
+        ghostsSide: document.getElementById("ghostsSide"),
+        playerScore: document.getElementById("playerScore"),
+        ghostsScore: document.getElementById("ghostsScore"),
+        leadBadge: document.getElementById("leadBadge"),
+        ratePill: document.getElementById("ratePill"),
+        meterFill: document.getElementById("meterFill"),
+        quadCells: [
+          document.getElementById("q0"),
+          document.getElementById("q1"),
+          document.getElementById("q2"),
+          document.getElementById("q3"),
+        ],
+      };
+
+      const CONFIG = {
+        ghostCount: 4,
+        ghostRadius: 20,
+        edgePadding: 28,
+        wanderSpeed: 52,
+        fleeSpeed: 420,
+        fleeTriggerRadius: 155,
+        fleeKeepAliveRadius: 210,
+        wanderJitter: 3.2,
+        fleeJitter: 2.2,
+        ghostSeparationCap: 240,
+        ghostPriorityWeight: 0.35,
+        scorePerPointSecond: 10,
+        colors: ["#FF0000", "#FFB8FF", "#00FFFF", "#FFB852"],
+      };
+
+      let width = 0;
+      let height = 0;
+
+      const pointer = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        tilt: 0,
+        active: false,
+      };
+
+      const gameScore = {
+        player: 0,
+        ghosts: 0,
+      };
+
+      let lastQuadKey = "";
+
+      const ghosts = [];
+
+      function randRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function dist(ax, ay, bx, by) {
+        return Math.hypot(bx - ax, by - ay);
+      }
+
+      function getBounds() {
+        const pad = Math.min(CONFIG.edgePadding, width * 0.25, height * 0.25);
+        return {
+          minX: pad,
+          maxX: Math.max(pad, width - pad),
+          minY: pad,
+          maxY: Math.max(pad, height - pad),
+        };
+      }
+
+      // Distance from point P to segment AB, used to discourage fleeing straight through the lantern.
+      function pointToSegmentDist(px, py, ax, ay, bx, by) {
+        const abx = bx - ax;
+        const aby = by - ay;
+        const abLenSq = abx * abx + aby * aby;
+        if (abLenSq === 0) return dist(px, py, ax, ay);
+        const t = clamp(((px - ax) * abx + (py - ay) * aby) / abLenSq, 0, 1);
+        return dist(px, py, ax + t * abx, ay + t * aby);
+      }
+
+      function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const b = getBounds();
+        for (const ghost of ghosts) {
+          ghost.x = clamp(ghost.x, b.minX, b.maxX);
+          ghost.y = clamp(ghost.y, b.minY, b.maxY);
+          ghost.targetX = clamp(ghost.targetX, b.minX, b.maxX);
+          ghost.targetY = clamp(ghost.targetY, b.minY, b.maxY);
+        }
+      }
+
+      function spawnGhosts() {
+        ghosts.length = 0;
+        const b = getBounds();
+        const minInitialSpacing = CONFIG.ghostRadius * 3.5;
+
+        for (let i = 0; i < CONFIG.ghostCount; i++) {
+          let x = randRange(b.minX, b.maxX);
+          let y = randRange(b.minY, b.maxY);
+
+          for (let attempt = 0; attempt < 30; attempt++) {
+            const cx = randRange(b.minX, b.maxX);
+            const cy = randRange(b.minY, b.maxY);
+            const clear = ghosts.every((g) => dist(cx, cy, g.x, g.y) >= minInitialSpacing);
+            if (clear) {
+              x = cx;
+              y = cy;
+              break;
+            }
+          }
+
+          const angle = randRange(0, Math.PI * 2);
+          ghosts.push({
+            id: i,
+            color: CONFIG.colors[i % CONFIG.colors.length],
+            x,
+            y,
+            vx: Math.cos(angle) * CONFIG.wanderSpeed,
+            vy: Math.sin(angle) * CONFIG.wanderSpeed,
+            wanderAngle: angle,
+            turnTimer: randRange(0.2, 1.1),
+            jitterPhase: randRange(0, Math.PI * 2),
+            skirtPhase: randRange(0, Math.PI * 2),
+            state: "wander",
+            targetX: x,
+            targetY: y,
+            retargetTimer: 0,
+            lookX: Math.cos(angle),
+            lookY: Math.sin(angle),
+          });
+        }
+      }
+
+      function pickFleeTarget(ghost) {
+        const b = getBounds();
+        const cols = 14;
+        const rows = 10;
+        const candidates = [];
+
+        for (let r = 0; r <= rows; r++) {
+          const cy = b.minY + ((b.maxY - b.minY) * r) / rows;
+          for (let c = 0; c <= cols; c++) {
+            const cx = b.minX + ((b.maxX - b.minX) * c) / cols;
+            candidates.push({ x: cx, y: cy });
+          }
+        }
+
+        let bestPoint = { x: ghost.x, y: ghost.y };
+        let bestScore = -Infinity;
+
+        for (const p of candidates) {
+          const dMouse = dist(p.x, p.y, pointer.x, pointer.y);
+
+          let minGhostDist = Infinity;
+          let sumGhostDist = 0;
+          for (const other of ghosts) {
+            if (other === ghost) continue;
+            const ox = other.state === "flee" ? other.targetX : other.x;
+            const oy = other.state === "flee" ? other.targetY : other.y;
+            const dGhost = dist(p.x, p.y, ox, oy);
+            if (dGhost < minGhostDist) minGhostDist = dGhost;
+            sumGhostDist += dGhost;
+          }
+
+          // First priority: maximize distance from the lantern pointer.
+          // Second priority: stay far from other ghosts so they spread out instead of stacking.
+          const spreadBonus =
+            CONFIG.ghostPriorityWeight * Math.min(minGhostDist, CONFIG.ghostSeparationCap) +
+            0.04 * (sumGhostDist / Math.max(1, ghosts.length - 1));
+
+          // Discourage picking a target whose straight path passes right through the lantern.
+          const pathClearance = pointToSegmentDist(
+            pointer.x,
+            pointer.y,
+            ghost.x,
+            ghost.y,
+            p.x,
+            p.y
+          );
+          const cursorBlockPenalty =
+            pathClearance < CONFIG.fleeTriggerRadius * 0.75
+              ? (CONFIG.fleeTriggerRadius * 0.75 - pathClearance) * 1.4
+              : 0;
+
+          const score = dMouse + spreadBonus - cursorBlockPenalty;
+          if (score > bestScore) {
+            bestScore = score;
+            bestPoint = p;
+          }
+        }
+
+        ghost.targetX = bestPoint.x;
+        ghost.targetY = bestPoint.y;
+      }
+
+      function updateGhost(ghost, dt) {
+        const b = getBounds();
+        const dMouse = pointer.active ? dist(ghost.x, ghost.y, pointer.x, pointer.y) : Infinity;
+
+        if (pointer.active && dMouse < CONFIG.fleeTriggerRadius) {
+          if (ghost.state !== "flee") {
+            ghost.state = "flee";
+            ghost.retargetTimer = 0;
+          }
+        }
+
+        if (ghost.state === "flee") {
+          ghost.retargetTimer -= dt;
+          const distToTarget = dist(ghost.x, ghost.y, ghost.targetX, ghost.targetY);
+
+          if (
+            ghost.retargetTimer <= 0 ||
+            (pointer.active && dist(ghost.targetX, ghost.targetY, pointer.x, pointer.y) < CONFIG.fleeKeepAliveRadius)
+          ) {
+            if (pointer.active) {
+              pickFleeTarget(ghost);
+            }
+            ghost.retargetTimer = 0.12;
+          }
+
+          if (distToTarget > 8) {
+            let dirX = (ghost.targetX - ghost.x) / distToTarget;
+            let dirY = (ghost.targetY - ghost.y) / distToTarget;
+
+            // Add immediate away-from-lantern steering if the lantern gets very close.
+            if (pointer.active && dMouse < CONFIG.fleeTriggerRadius && dMouse > 0.001) {
+              const awayWeight = (1 - dMouse / CONFIG.fleeTriggerRadius) * 1.25;
+              dirX += ((ghost.x - pointer.x) / dMouse) * awayWeight;
+              dirY += ((ghost.y - pointer.y) / dMouse) * awayWeight;
+              const len = Math.hypot(dirX, dirY) || 1;
+              dirX /= len;
+              dirY /= len;
+            }
+
+            const speed = Math.min(CONFIG.fleeSpeed, distToTarget / Math.max(dt, 0.016));
+            ghost.vx = dirX * speed;
+            ghost.vy = dirY * speed;
+            ghost.x += ghost.vx * dt;
+            ghost.y += ghost.vy * dt;
+            ghost.lookX = dirX;
+            ghost.lookY = dirY;
+          } else {
+            ghost.x = ghost.targetX;
+            ghost.y = ghost.targetY;
+            ghost.vx = 0;
+            ghost.vy = 0;
+
+            if (!pointer.active || dMouse >= CONFIG.fleeKeepAliveRadius) {
+              ghost.state = "wander";
+              ghost.wanderAngle = randRange(0, Math.PI * 2);
+            }
+          }
+
+          ghost.skirtPhase += dt * 20;
+        } else {
+          ghost.turnTimer -= dt;
+          if (ghost.turnTimer <= 0) {
+            ghost.wanderAngle += randRange(-1.4, 1.4);
+            ghost.turnTimer = randRange(0.25, 0.95);
+          }
+
+          // Continuous micro-wobble on heading for a jittery feel.
+          ghost.wanderAngle += randRange(-3.2, 3.2) * dt;
+
+          const speed = CONFIG.wanderSpeed * randRange(0.82, 1.18);
+          ghost.vx = Math.cos(ghost.wanderAngle) * speed;
+          ghost.vy = Math.sin(ghost.wanderAngle) * speed;
+
+          ghost.x += ghost.vx * dt;
+          ghost.y += ghost.vy * dt;
+
+          // Keep inside visible bounds by bouncing gently off edges.
+          if (ghost.x <= b.minX) {
+            ghost.x = b.minX;
+            ghost.wanderAngle = Math.atan2(Math.sin(ghost.wanderAngle), Math.abs(Math.cos(ghost.wanderAngle)));
+          } else if (ghost.x >= b.maxX) {
+            ghost.x = b.maxX;
+            ghost.wanderAngle = Math.atan2(Math.sin(ghost.wanderAngle), -Math.abs(Math.cos(ghost.wanderAngle)));
+          }
+
+          if (ghost.y <= b.minY) {
+            ghost.y = b.minY;
+            ghost.wanderAngle = Math.atan2(Math.abs(Math.sin(ghost.wanderAngle)), Math.cos(ghost.wanderAngle));
+          } else if (ghost.y >= b.maxY) {
+            ghost.y = b.maxY;
+            ghost.wanderAngle = Math.atan2(-Math.abs(Math.sin(ghost.wanderAngle)), Math.cos(ghost.wanderAngle));
+          }
+
+          ghost.lookX = Math.cos(ghost.wanderAngle);
+          ghost.lookY = Math.sin(ghost.wanderAngle);
+          ghost.skirtPhase += dt * 7;
+        }
+
+        // Strict final clamp so ghosts never leave the visible area.
+        ghost.x = clamp(ghost.x, b.minX, b.maxX);
+        ghost.y = clamp(ghost.y, b.minY, b.maxY);
+        ghost.jitterPhase += dt * 38;
+      }
+
+      function evaluateQuadrants() {
+        const halfW = width * 0.5;
+        const halfH = height * 0.5;
+        const buckets = [[], [], [], []];
+
+        for (const ghost of ghosts) {
+          const q = (ghost.x >= halfW ? 1 : 0) + (ghost.y >= halfH ? 2 : 0);
+          buckets[q].push(ghost);
+        }
+
+        let maxCluster = 0;
+        let occupied = 0;
+        for (const list of buckets) {
+          if (list.length > 0) occupied += 1;
+          if (list.length > maxCluster) maxCluster = list.length;
+        }
+
+        // Symmetric balance across all 5 partitions of 4 ghosts:
+        // [4,0,0,0] => +3 (all in 1 quadrant)
+        // [3,1,0,0] => +1 (3 in 1 quadrant)
+        // [2,2,0,0] =>  0 (tied)
+        // [2,1,1,0] => -1 (3 quadrants occupied)
+        // [1,1,1,1] => -3 (all 4 in separate quadrants)
+        const balance = maxCluster - occupied;
+        return { buckets, balance };
+      }
+
+      function updateScoringAndHud(dt) {
+        const { buckets, balance } = evaluateQuadrants();
+
+        if (balance > 0) {
+          gameScore.player += balance * CONFIG.scorePerPointSecond * dt;
+        } else if (balance < 0) {
+          gameScore.ghosts += Math.abs(balance) * CONFIG.scorePerPointSecond * dt;
+        }
+
+        const pDisplay = Math.round(gameScore.player);
+        const gDisplay = Math.round(gameScore.ghosts);
+
+        ui.playerScore.textContent = String(pDisplay);
+        ui.ghostsScore.textContent = String(gDisplay);
+
+        ui.playerSide.classList.toggle("leading", pDisplay > gDisplay);
+        ui.ghostsSide.classList.toggle("leading", gDisplay > pDisplay);
+
+        ui.leadBadge.classList.remove("player", "ghosts");
+        if (pDisplay > gDisplay) {
+          ui.leadBadge.textContent = "PLAYER LEADS";
+          ui.leadBadge.classList.add("player");
+        } else if (gDisplay > pDisplay) {
+          ui.leadBadge.textContent = "GHOSTS LEAD";
+          ui.leadBadge.classList.add("ghosts");
+        } else {
+          ui.leadBadge.textContent = "TIED GAME";
+        }
+
+        ui.ratePill.classList.remove("player", "ghosts");
+        if (balance > 0) {
+          ui.ratePill.textContent = `+${balance * CONFIG.scorePerPointSecond}/s YOU`;
+          ui.ratePill.classList.add("player");
+        } else if (balance < 0) {
+          ui.ratePill.textContent = `+${Math.abs(balance) * CONFIG.scorePerPointSecond}/s GHOSTS`;
+          ui.ratePill.classList.add("ghosts");
+        } else {
+          ui.ratePill.textContent = "0/s EVEN";
+        }
+
+        // Tug-of-war meter shows lead magnitude smoothly around the center mark.
+        const diff = gameScore.player - gameScore.ghosts;
+        const maxLeadSpan = 200;
+        const ratio = clamp(diff / maxLeadSpan, -1, 1);
+        const halfPercent = Math.abs(ratio) * 50;
+
+        if (ratio >= 0) {
+          ui.meterFill.style.left = `${50 - halfPercent}%`;
+          ui.meterFill.style.width = `${halfPercent}%`;
+          ui.meterFill.style.backgroundColor = "#ffd166";
+        } else {
+          ui.meterFill.style.left = "50%";
+          ui.meterFill.style.width = `${halfPercent}%`;
+          ui.meterFill.style.backgroundColor = "#66f0ff";
+        }
+
+        const quadKey = buckets
+          .map((list) => list.map((g) => g.id).join(","))
+          .join("|");
+        if (quadKey !== lastQuadKey) {
+          lastQuadKey = quadKey;
+          for (let q = 0; q < 4; q++) {
+            const cell = ui.quadCells[q];
+            const list = buckets[q];
+            cell.innerHTML = "";
+            for (const g of list) {
+              const dot = document.createElement("span");
+              dot.className = "quad-dot";
+              dot.style.backgroundColor = g.color;
+              cell.appendChild(dot);
+            }
+          }
+        }
+
+        return buckets;
+      }
+
+      function drawQuadrants(buckets) {
+        const halfW = width * 0.5;
+        const halfH = height * 0.5;
+
+        // Subtle quadrant tint when either side achieves strong clustering or full spread.
+        for (let q = 0; q < 4; q++) {
+          const count = buckets[q].length;
+          if (count >= 3) {
+            const qx = q % 2 === 0 ? 0 : halfW;
+            const qy = q < 2 ? 0 : halfH;
+            ctx.fillStyle = count === 4 ? "rgba(255, 209, 102, 0.06)" : "rgba(255, 209, 102, 0.03)";
+            ctx.fillRect(qx, qy, halfW, halfH);
+          }
+        }
+
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 8]);
+
+        ctx.beginPath();
+        ctx.moveTo(halfW, 0);
+        ctx.lineTo(halfW, height);
+        ctx.moveTo(0, halfH);
+        ctx.lineTo(width, halfH);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawGhost(ghost) {
+        const r = CONFIG.ghostRadius;
+        const jitterAmp = ghost.state === "flee" ? CONFIG.fleeJitter : CONFIG.wanderJitter;
+        const jx = Math.sin(ghost.jitterPhase * 1.7 + ghost.id) * jitterAmp;
+        const jy = Math.cos(ghost.jitterPhase * 2.3 + ghost.id * 2) * jitterAmp;
+
+        const b = getBounds();
+        const cx = clamp(ghost.x + jx, b.minX - 2, b.maxX + 2);
+        const cy = clamp(ghost.y + jy, b.minY - 2, b.maxY + 2);
+
+        const bottom = cy + r;
+        const right = cx + r;
+
+        // Classic Pac-Man ghost silhouette: dome top + wavy bottom skirt.
+        ctx.fillStyle = ghost.color;
+        ctx.beginPath();
+        ctx.arc(cx, cy - r * 0.1, r, Math.PI, 0, false);
+        ctx.lineTo(right, bottom);
+
+        const waves = 3;
+        const waveWidth = (r * 2) / waves;
+        const waveOffset = Math.sin(ghost.skirtPhase) * 2.2;
+        for (let i = 0; i < waves; i++) {
+          const sx = right - i * waveWidth;
+          const midX = sx - waveWidth * 0.5;
+          const ex = sx - waveWidth;
+          const peakY = bottom - 6 + (i % 2 === 0 ? waveOffset : -waveOffset);
+          ctx.quadraticCurveTo(midX, peakY, ex, bottom);
+        }
+
+        ctx.closePath();
+        ctx.fill();
+
+        // Eyes
+        const eyeOffsetX = r * 0.36;
+        const eyeOffsetY = -r * 0.16;
+        const eyeRx = r * 0.25;
+        const eyeRy = ghost.state === "flee" ? r * 0.34 : r * 0.3;
+
+        const pupilRadius = ghost.state === "flee" ? r * 0.11 : r * 0.13;
+        const pupilShiftX = ghost.lookX * r * 0.11;
+        const pupilShiftY = ghost.lookY * r * 0.11;
+
+        for (const side of [-1, 1]) {
+          const ex = cx + side * eyeOffsetX;
+          const ey = cy + eyeOffsetY;
+
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, eyeRx, eyeRy, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#0A1B8F";
+          ctx.beginPath();
+          ctx.arc(ex + pupilShiftX, ey + pupilShiftY, pupilRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawLantern(nowSec) {
+        if (!pointer.active) return;
+
+        const flicker = 0.92 + 0.08 * Math.sin(nowSec * 23) + 0.04 * Math.cos(nowSec * 37);
+        const glowRadius = 96 * flicker;
+
+        // Warm ambient light pool on the black floor.
+        const glow = ctx.createRadialGradient(pointer.x, pointer.y, 4, pointer.x, pointer.y, glowRadius);
+        glow.addColorStop(0, "rgba(255, 208, 102, 0.26)");
+        glow.addColorStop(0.45, "rgba(255, 145, 36, 0.1)");
+        glow.addColorStop(1, "rgba(255, 120, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(pointer.x, pointer.y);
+        ctx.rotate(pointer.tilt);
+
+        const outline = "#241309";
+        const brassDark = "#9B5924";
+        const brassMid = "#C97E3B";
+        const brassLight = "#EDAE66";
+
+        // Top carry ring / handle
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, -19, 6.5, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.stroke();
+
+        ctx.strokeStyle = brassLight;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -19, 6.5, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.stroke();
+
+        // Side protective wire struts
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-10, -10);
+        ctx.quadraticCurveTo(-15, 0, -12, 11);
+        ctx.moveTo(10, -10);
+        ctx.quadraticCurveTo(15, 0, 12, 11);
+        ctx.stroke();
+
+        ctx.strokeStyle = brassMid;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-10, -10);
+        ctx.quadraticCurveTo(-15, 0, -12, 11);
+        ctx.moveTo(10, -10);
+        ctx.quadraticCurveTo(15, 0, 12, 11);
+        ctx.stroke();
+
+        // Bulging glass globe
+        ctx.fillStyle = "rgba(255, 232, 170, 0.28)";
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-8.5, -10);
+        ctx.quadraticCurveTo(-13.5, 0, -9.5, 10);
+        ctx.lineTo(9.5, 10);
+        ctx.quadraticCurveTo(13.5, 0, 8.5, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Flickering cartoon flame inside the glass
+        const flameSway = Math.sin(nowSec * 19) * 1.4 - pointer.tilt * 6;
+        const flameHeight = 11 * flicker;
+
+        ctx.fillStyle = "#FF8C1A";
+        ctx.beginPath();
+        ctx.moveTo(0, 7);
+        ctx.quadraticCurveTo(-5.5, 3, flameSway, 7 - flameHeight - 2);
+        ctx.quadraticCurveTo(5.5, 3, 0, 7);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFF1A8";
+        ctx.beginPath();
+        ctx.moveTo(0, 6.5);
+        ctx.quadraticCurveTo(-3, 3.5, flameSway * 0.65, 6.5 - flameHeight * 0.68);
+        ctx.quadraticCurveTo(3, 3.5, 0, 6.5);
+        ctx.fill();
+
+        // Specular glass highlight
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-6.5, -6);
+        ctx.quadraticCurveTo(-8.5, 0, -6.5, 6);
+        ctx.stroke();
+
+        // Chimney / Top hood
+        ctx.fillStyle = brassMid;
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-11, -10);
+        ctx.lineTo(-7, -16);
+        ctx.lineTo(7, -16);
+        ctx.lineTo(11, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Top dome cap
+        ctx.fillStyle = brassLight;
+        ctx.beginPath();
+        ctx.roundRect(-5.5, -19.5, 11, 4, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Oil reservoir base
+        ctx.fillStyle = brassDark;
+        ctx.beginPath();
+        ctx.moveTo(-11, 10);
+        ctx.lineTo(11, 10);
+        ctx.lineTo(13, 18);
+        ctx.quadraticCurveTo(0, 20.5, -13, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Highlight strip across base
+        ctx.fillStyle = brassMid;
+        ctx.beginPath();
+        ctx.roundRect(-9.5, 11.5, 19, 3.5, 1.5);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        // Smooth lantern swing based on horizontal pointer motion.
+        const targetTilt = clamp(-pointer.vx * 0.0005, -0.35, 0.35);
+        pointer.tilt += (targetTilt - pointer.tilt) * Math.min(1, dt * 14);
+        pointer.vx *= Math.pow(0.05, dt);
+        pointer.vy *= Math.pow(0.05, dt);
+
+        for (const ghost of ghosts) {
+          updateGhost(ghost, dt);
+        }
+
+        const buckets = updateScoringAndHud(dt);
+
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, width, height);
+
+        drawQuadrants(buckets);
+
+        for (const ghost of ghosts) {
+          drawGhost(ghost);
+        }
+
+        drawLantern(now * 0.001);
+
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("mousemove", (e) => {
+        if (pointer.active) {
+          pointer.vx = (e.clientX - pointer.x) * 60;
+          pointer.vy = (e.clientY - pointer.y) * 60;
+        }
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.active = true;
+      });
+      window.addEventListener("mouseleave", () => {
+        pointer.active = false;
+      });
+      window.addEventListener(
+        "touchmove",
+        (e) => {
+          if (e.touches.length > 0) {
+            const tx = e.touches[0].clientX;
+            const ty = e.touches[0].clientY;
+            if (pointer.active) {
+              pointer.vx = (tx - pointer.x) * 60;
+              pointer.vy = (ty - pointer.y) * 60;
+            }
+            pointer.x = tx;
+            pointer.y = ty;
+            pointer.active = true;
+          }
+        },
+        { passive: true }
+      );
+      window.addEventListener("touchend", () => {
+        pointer.active = false;
+      });
+
+      resize();
+      spawnGhosts();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
